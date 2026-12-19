@@ -1,0 +1,46 @@
+[server]
+headless = true
+enableStaticServing = true
+maxUploadSize = 5
+disconnectedSessionTTL = 60
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+font = "Inter"
+headingFont = "Inter"
+baseFontSize = 14
+baseRadius = "0.65rem"
+buttonRadius = "0.5rem"
+headingFontSizes = ["28px","20px","16px","15px","14px","13px"]
+headingFontWeights = [680,650,620,600,560,520]
+primaryColor = "#087768"
+backgroundColor = "#F6F8FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#162438"
+borderColor = "#DEE4EA"
+dataframeHeaderBackgroundColor = "#F4F7F9"
+dataframeHeaderTextColor = "#475669"
+dataframeBorderColor = "#DEE4EA"
+showWidgetBorder = true
+showSidebarBorder = true
+paddingTop = "2rem"
+paddingBottom = "3rem"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter.woff2"
+weight = "100 900"
+style = "normal"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F6F8FA"
+paddingTop = "0.5rem"
+paddingBottom = "1rem"
