@@ -5,14 +5,8 @@ Run from the directory containing app.py and test_app.py:
 
     python -m unittest test_app -v
 
-These tests use the actual functions defined in app.py.
-No core processing logic is mocked.
-
-Note: app.py contains top-level Streamlit UI code, so importing
-it directly may produce Streamlit bare-mode warnings. These
-warnings do not necessarily indicate test failures.
-
-Tests have not been executed in the target environment.
+Original regression tests using the processing functions re-exported
+from app.py. No core processing logic is mocked.
 """
 
 import unittest
