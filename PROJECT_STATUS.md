@@ -2,14 +2,15 @@
 
 ## Release assessment
 
-Ready for a public demonstration using non-sensitive data, subject to account access and publication approval. The repository contains a local application and deployment configuration. No public site, domain or uptime claim has been verified.
+[Forma is live on Streamlit Community Cloud](https://forma-data.streamlit.app/) from the public [GitHub repository](https://github.com/kapilrpisal/forma). Use the synthetic sample or non-sensitive data. The checks below cover the release and do not guarantee ongoing availability.
 
 The six views cover catalogue inspection, rule evidence, previewed standardization, human decisions, revalidation and export. The synthetic sample is generated on demand. The [README](README.md) includes measured results, installation and data limits.
 
 ## Verification record
 
 - The original 18 unittest cases passed before changes and remain in the suite. The final isolated run passed **44 tests with zero failures or errors**. See `test_app.py` and `tests/`.
-- Verified Python 3.12.6 on Windows with system packages disabled and the six pinned dependencies in `requirements.txt`. `pip check` found no conflicts. A Python 3.12 Linux x86-64 wheel resolution dry run succeeded. An actual Linux or hosted boot has not been tested.
+- Verified Python 3.12.6 on Windows with system packages disabled and the six pinned dependencies in `requirements.txt`. `pip check` found no conflicts. A Python 3.12 Linux x86-64 wheel resolution dry run succeeded. Community Cloud started the app with Python 3.12 selected.
+- A signed-out Chrome session loaded all six hosted views and the Inter font. Applying all eight rules and reimporting the ten-sheet workbook from **Cleaned Data** preserved 2,562 records, with 897 findings and 650 records needing review. A second, independent session opened the original demo with 2,256 findings.
 - Ruff and ty passed for the application modules and extended tests. Playwright, Ruff and ty were installed separately from runtime dependencies. Streamlit's development-only agent API returned ready on all six pages. The deployment config leaves this API disabled.
 - Headless Chrome loaded every page at 1366×768, 1440×900, 1920×1080 and 390×844. All 24 combinations passed the page-width check and checks for overflow in headings, buttons, metric cards, legends and dimension labels. No page errors were reported. Wide grids scroll internally.
 - Local browser automation used synthetic content only. Mobile checks used a resized viewport. No physical device, screen reader, other browser engine, concurrent load test or independent security assessment was used.
@@ -52,6 +53,6 @@ Public product documentation informed the interaction choices. These references 
 
 ## Next verification
 
-1. Use the [publication checklist](docs/DEPLOYMENT.md) and verify signed-out access. Confirm that demo data renders, that the local font loads and that workbook downloads work under cloud limits.
+1. Repeat the [signed-out checks](docs/DEPLOYMENT.md) after changes to dependencies, session handling or workbook generation.
 2. Add supplier-specific contracts and support locale-specific numeric syntax only after defining acceptable formats with a data owner.
 3. Profile dense failure cases and simultaneous users before increasing limits. Add retention controls, access management and durable review history before accepting confidential data.

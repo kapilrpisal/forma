@@ -1,27 +1,25 @@
-# Publication checklist
+# Deployment and verification
 
-Use a public demonstration repository with synthetic data only. The app needs no secrets. Streamlit describes [Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud) as a free service. Use the free plan and skip any paid options.
+[Open Forma](https://forma-data.streamlit.app/) · [View the source](https://github.com/kapilrpisal/forma)
 
-## Publish the prepared local copy
+The public demo runs on the free [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud) service. It uses synthetic data and needs no secrets.
 
-1. Review `git status --short --branch` and `git ls-tree -r --name-only codex/publish`. The prepared `codex/publish` branch contains the tested tree with separate public commit metadata. The original development history stays local.
-2. After the owner approves publication, sign in at [GitHub](https://github.com/new) as `kapilrpisal`. Create an empty public repository named `forma`. Leave the generated README, licence and ignore file options off. If the name is occupied, inspect the existing repository before proceeding.
-3. Run the following in the original project directory. Push only the prepared branch. No force push is necessary.
+## Update the existing app
 
-```powershell
-git remote add origin https://github.com/kapilrpisal/forma.git
-git push -u origin codex/publish:main
-```
+Start from the published `main` history. Run the [tests](../README.md#run-and-test) and review the changes before pushing to `main`. Keep uploads, local environments, secrets and personal data out of Git. Use the existing app in **My apps** to check build logs.
 
-If `origin` is already configured, verify its destination and skip the add command when it matches. For future development, start a branch from the published `main` history.
+## Reproduce the deployment
 
-## Deploy
+1. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with a GitHub account that can deploy the repository.
+2. Choose **Create app**, then **Deploy a public app from GitHub**. The current app uses `kapilrpisal/forma`, branch `main` and entry point `app.py`. For a separate copy, select your fork.
+3. Select Python 3.12 in **Advanced settings**, leave secrets empty and save. The published app uses `forma-data`. Choose an available subdomain for a separate copy and select **Deploy**. See [Streamlit's deployment instructions](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
 
-1. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) and connect the GitHub account with access to the repository.
-2. Choose **Create app**, then **Yup, I have an app**. Select `kapilrpisal/forma`, `main` and `app.py`. Under **Advanced settings**, choose Python 3.12 and leave secrets empty. See [Streamlit's deployment instructions](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
-3. Try `forma-data`, `forma-quality`, `forma-analytics` and `forma-kapil` in that order. Availability must be checked at deployment. Confirm public visibility and select **Deploy**.
-4. Open the resulting URL signed out. Check for 2,562 records and 2,256 findings. Apply all eight options, check 897 remaining findings, export and reimport the workbook. Verify that a separate browser session opens with the untouched demo.
-5. Once the live check passes, place the actual app link near the top of the README on the published branch. A requested subdomain alone does not establish a working URL.
+## Verify signed-out access
+
+1. Open the public URL in a fresh browser session. Check for 2,562 records and 2,256 findings.
+2. Preview all eight rules in **Cleaning Studio**. Expect 1,588 operations, 1,359 findings resolved and zero new findings. Apply the changes.
+3. In **Export**, prepare and download the workbook. Use **Import catalogue** to load its **Cleaned Data** sheet. Confirm 2,562 records, 897 findings and 650 records needing review.
+4. Open an independent browser session and confirm that the original demo still has 2,256 findings.
 
 ## Local fallback
 

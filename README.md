@@ -2,13 +2,15 @@
 
 **Product catalogue quality and standardization** · Kapil Pisal
 
+**[Open the live demo](https://forma-data.streamlit.app/)** · [Run locally](#run-and-test) · [Verification results](PROJECT_STATUS.md)
+
 A supplier can list the same product twice, quote a euro price on a Canadian-dollar row, or supply grams in a kilogram field. Forma helps an analyst see which issues can be standardized, which need a supplier check, and what changed before the next import.
 
 ![Forma overview showing 2,562 synthetic records, quality dimensions and issue counts](docs/screenshots/01-overview.png)
 
 ## Take a tour
 
-Launch Forma with the instructions below. The fictional retail catalogue opens immediately. No account, file or API key is required.
+The demo opens with a fictional retail catalogue. No account, upload or API key is required. Try the sample first and keep confidential data off the public server.
 
 1. **Overview** shows why a score of 97.1 can coexist with 56.2% of rows needing attention. Hover over the severity chart and compare the most affected fields.
 2. **Data Explorer** lets you search for `mouse`, filter categories, sort, profile columns and compare the source with the working copy. Download a sample or choose **Import catalogue** to map another file.
@@ -99,7 +101,7 @@ The app uses the bundled Streamlit chart engine, self-hosted [Inter](assets/Inte
 
 ## Deployment
 
-Use the [Community Cloud deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy). Connect the GitHub repository, choose the published branch and `app.py`, select Python 3.12 in Advanced settings and deploy without secrets. Confirm public access in a signed-out browser, then test a demo export and reimport before advertising the URL.
+[Forma on Streamlit Community Cloud](https://forma-data.streamlit.app/) runs `app.py` from the `main` branch of `kapilrpisal/forma` with Python 3.12. No secrets are required. See the [deployment and verification checklist](docs/DEPLOYMENT.md) to reproduce the setup.
 
 [Verification and limitations](PROJECT_STATUS.md) · [Code walkthrough](LEARNING_GUIDE.md) · [Change history](CHANGELOG.md)
 
