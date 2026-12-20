@@ -53,9 +53,12 @@ class Workspace:
         self.name = name
         self.demo = demo
         self.raw = raw.reset_index(drop=True).copy(deep=True)
-        self.original = map_columns(
-            self.raw, suggested_mapping(raw) if assignments is None else assignments
+        self.assignments = (
+            suggested_mapping(raw) if assignments is None else dict(assignments)
         )
+        self.original = map_columns(self.raw, self.assignments)
+        self.headers = dict(zip(self.original, self.raw))
+        self.fields = dict(zip(self.raw, self.original))
         self.mapping = pd.DataFrame(
             {"Source": self.raw.columns, "Working": self.original.columns}
         )
@@ -67,6 +70,10 @@ class Workspace:
         self.previous = None
         self.preview: Preview | None = None
         self.modified = 0
+
+    def supplier(self, frame):
+        """Restore exact supplier headers by position, even for conflicting aliases."""
+        return frame.set_axis(self.raw.columns, axis=1)
 
     def propose(self, options: dict) -> Preview:
         frame, log = clean_dataset(self.current, options)

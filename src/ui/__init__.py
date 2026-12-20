@@ -5,13 +5,15 @@ import streamlit as st
 from src.workspace import HistoryFull, Workspace
 
 from .common import ASSETS, go, heading, icon, link
-from .explorer import demo, explorer, replace_workspace, upload
+from .explorer import explorer
+from .importer import upload, replace_workspace
 from .export import export
 from .overview import overview, quality
 from .review import review
 from .studio import studio
 
 PAGES = {
+    "Upload": ("upload_file", upload),
     "Overview": ("space_dashboard", overview),
     "Data Explorer": ("table_view", explorer),
     "Quality Report": ("fact_check", quality),
@@ -21,17 +23,13 @@ PAGES = {
 }
 
 
-def new_demo():
-    return Workspace(demo(), "Retail product catalogue", demo=True)
-
-
-@st.dialog("Reload synthetic demo")
-def confirm_demo():
+@st.dialog("Clear workspace?")
+def clear():
     st.write(
-        "This replaces the active catalogue and its session history with the original synthetic records."
+        "Release this session's file, configuration, changes and history. Download anything you need first."
     )
-    if st.button("Load demo", type="primary"):
-        replace_workspace(new_demo())
+    if st.button("Clear and start over", type="primary"):
+        replace_workspace()
 
 
 def sidebar(page):
@@ -52,13 +50,10 @@ def sidebar(page):
                     args=(name,),
                 )
         with st.container(key="tools", gap="xxsmall"):
-            st.html('<div class="eyebrow">DATASET</div>')
             if st.button(
-                "Import catalogue", icon=":material/upload_file:", width="stretch"
+                "Clear workspace", icon=":material/delete_sweep:", width="stretch"
             ):
-                upload()
-            if st.button("Reload demo", icon=":material/refresh:", width="stretch"):
-                confirm_demo()
+                clear()
         with st.expander("About Forma", icon=":material/info:"):
             st.caption(
                 "Product data quality and standardization by Kapil Pisal. Synthetic demo data is fictional. This server processes uploads in session memory. Avoid sensitive files. Download results before closing or refreshing."
@@ -77,7 +72,7 @@ def run():
             lambda name=name: render(name),
             title=f"{name} · Forma",
             url_path=name.lower().replace(" ", "-"),
-            default=name == "Overview",
+            default=name == "Upload",
         )
         for name in PAGES
     }
@@ -91,14 +86,19 @@ def run():
 def render(page):
     state = st.session_state
     st.html(ASSETS / "style.css")
-    if "workspace" not in state:
-        with st.spinner("Checking the synthetic catalogue…"):
-            state.workspace = new_demo()
-    w = state.workspace
-    if state.get("book") and state.book[0] != w.revision:
+    w = state.get("workspace")
+    if state.get("book") and (not w or state.book[0] != w.revision):
         del state["book"]
     sidebar(page)
     with st.container(key="shell", gap="small"):
+        if page == "Upload":
+            upload(w)
+            return
+        if not w:
+            st.title(page, anchor=False)
+            st.info("Upload a supplier file and confirm the column mapping to begin.")
+            link("Upload catalogue", "Upload", "upload_file", True)
+            return
         with st.container(horizontal=True, vertical_alignment="center", key="heading"):
             with st.container(width="stretch", key="pageTitle"):
                 heading("Quality overview" if page == "Overview" else page, w)
@@ -107,10 +107,7 @@ def render(page):
                     link("Review queue", "Review Queue", "inbox")
                     link("Clean data", "Cleaning Studio", "auto_fix_high", True)
             elif page == "Data Explorer":
-                if st.button(
-                    "Import data", type="primary", icon=":material/upload_file:"
-                ):
-                    upload()
+                link("Import data", "Upload", "upload_file", True)
             elif page == "Cleaning Studio":
                 link("Review queue", "Review Queue", "arrow_forward", True)
             elif page == "Review Queue":

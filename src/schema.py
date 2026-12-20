@@ -59,6 +59,19 @@ MISSING_TOKENS = {
 }
 
 COLUMN_ALIASES = {
+    "supplier_sku": "product_id",
+    "vendor_sku": "product_id",
+    "item_sku": "product_id",
+    "title": "product_name",
+    "product_title": "product_name",
+    "item_title": "product_name",
+    "brand_name": "brand",
+    "department": "category",
+    "regular_price": "price",
+    "retail_price": "price",
+    "on_hand": "quantity",
+    "units_on_hand": "quantity",
+    "stock_state": "stock_status",
     "sku": "product_id",
     "id": "product_id",
     "item_id": "product_id",

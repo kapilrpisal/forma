@@ -17,7 +17,7 @@ from .schema import (
     MAX_ROWS,
     MAX_UPLOAD_MB,
 )
-from .values import normalize_headers
+from .values import normalize_headers, normalize_column_name
 
 
 class UploadError(ValueError):
@@ -97,13 +97,27 @@ def _excel_rows(sheet):
                 raise UploadError(
                     "Paste formulas as values and resolve Excel errors before importing."
                 )
-            row.append(cell.value)
+            value = cell.value
+            # A simple Excel code mask (00000) conveys significant leading zeros.
+            if (
+                cell.data_type == "n"
+                and type(value) in (int, float)
+                and value >= 0
+                and int(value) == value
+                and re.fullmatch(r"0{2,120}", cell.number_format or "")
+            ):
+                value = str(int(value)).zfill(len(cell.number_format))
+            row.append(value)
         yield row
 
 
 def _frame(records, excel=False) -> pd.DataFrame:
     header = next(records, [])
-    if not header or len(header) > MAX_COLUMNS:
+    if not header:
+        raise UploadError(
+            "This sheet or file is empty. Include headers and at least one product."
+        )
+    if len(header) > MAX_COLUMNS:
         raise UploadError(f"Provide a header row with 1 to {MAX_COLUMNS} columns.")
     if any(x is None or not str(x).strip() or len(str(x)) > 120 for x in header):
         raise UploadError("Use non-empty column names of up to 120 characters.")
@@ -168,6 +182,15 @@ def read_uploaded_dataset(
         raise UploadError(
             "Unable to read file. Check CSV quoting or save a values-only XLSX."
         ) from None
+
+
+def mapping_candidates(raw):
+    choices = {key: [] for key in EXPECTED_COLUMNS}
+    for header in raw:
+        key = normalize_column_name(header)
+        if key in choices:
+            choices[key].append(header)
+    return choices
 
 
 def suggested_mapping(raw: pd.DataFrame) -> dict[str, str]:
