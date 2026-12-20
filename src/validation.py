@@ -617,6 +617,35 @@ def assess_quality(df: pd.DataFrame) -> dict:
     # Unknown schemas should not be interpreted as fully validated.
     recognized_columns = [column for column in EXPECTED_COLUMNS if column in df.columns]
 
+    column_stats = profile(df, missing_masks, finding_df)
+    actionable = finding_df[finding_df["severity"].isin(["Error", "Warning"])]
+
+    return {
+        "scores": scores,
+        "overall": overall if recognized_columns else None,
+        "opportunities": dict(opportunities),
+        "failures": dict(failures),
+        "findings": finding_df,
+        "column_stats": pd.DataFrame(column_stats),
+        "rows": n_rows,
+        "columns": len(df.columns),
+        "missing_values": sum(int(mask.sum()) for mask in missing_masks.values()),
+        "duplicate_rows": int(duplicate_mask.sum()),
+        "duplicate_ids": int(duplicate_id_mask.sum()),
+        "issue_count": len(finding_df),
+        "actionable_count": len(actionable),
+        "error_count": int((finding_df["severity"] == "Error").sum()),
+        "warning_count": int((finding_df["severity"] == "Warning").sum()),
+        "info_count": int((finding_df["severity"] == "Info").sum()),
+        "review_rows": int(actionable["row"].nunique()),
+        "affected_rows": int(finding_df["row"].nunique()),
+        "missing_required": missing_required,
+        "recognized_columns": recognized_columns,
+    }
+
+
+def profile(df, missing_masks, finding_df):
+    n_rows = len(df)
     column_stats = []
 
     for column in df.columns:
@@ -645,27 +674,4 @@ def assess_quality(df: pd.DataFrame) -> dict:
             }
         )
 
-    actionable = finding_df[finding_df["severity"].isin(["Error", "Warning"])]
-
-    return {
-        "scores": scores,
-        "overall": overall if recognized_columns else None,
-        "opportunities": dict(opportunities),
-        "failures": dict(failures),
-        "findings": finding_df,
-        "column_stats": pd.DataFrame(column_stats),
-        "rows": n_rows,
-        "columns": len(df.columns),
-        "missing_values": sum(int(mask.sum()) for mask in missing_masks.values()),
-        "duplicate_rows": int(duplicate_mask.sum()),
-        "duplicate_ids": int(duplicate_id_mask.sum()),
-        "issue_count": len(finding_df),
-        "actionable_count": len(actionable),
-        "error_count": int((finding_df["severity"] == "Error").sum()),
-        "warning_count": int((finding_df["severity"] == "Warning").sum()),
-        "info_count": int((finding_df["severity"] == "Info").sum()),
-        "review_rows": int(actionable["row"].nunique()),
-        "affected_rows": int(finding_df["row"].nunique()),
-        "missing_required": missing_required,
-        "recognized_columns": recognized_columns,
-    }
+    return column_stats

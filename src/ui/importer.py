@@ -4,6 +4,7 @@ import hashlib
 
 import streamlit as st
 
+from src.configuration import defaults, read_config, config_bytes
 from src.demo import supplier_sample
 from src.ingestion import (
     UploadError,
@@ -27,6 +28,29 @@ def replace_workspace(workspace=None):
 
 def mapping(raw, name, token):
     candidates = mapping_candidates(raw)
+    saved = None
+    with st.expander("Reuse mapping and rules · JSON", expanded=False):
+        file = st.file_uploader(
+            "Saved supplier configuration",
+            type=["json"],
+            max_upload_size=1,
+            key="settings_" + token,
+        )
+        if file is not None:
+            data = file.getvalue()
+            saved = read_config(data, raw.columns, len(raw))
+            token += hashlib.sha256(data).hexdigest()
+            if list(raw) != saved["columns"]:
+                st.info(
+                    "Order or extra columns changed. Matches use exact header names. New columns stay in the export."
+                )
+                st.text(
+                    "New columns — "
+                    + ", ".join(x for x in raw if x not in saved["columns"])
+                )
+            st.success(
+                f"Matched saved headers. Review the mapping and {len(saved['rules'])} rules before loading."
+            )
     title("Match your columns", "Confirm before loading")
     st.caption(
         "Choose one supplier column per field. Skip anything you don't need. All columns stay in your file and can have rules."
@@ -38,6 +62,8 @@ def mapping(raw, name, token):
     for i, key in enumerate(EXPECTED_COLUMNS):
         matches = candidates[key]
         guess = matches[0] if len(matches) == 1 else None
+        if saved is not None:
+            guess = saved["mapping"].get(key)
         field = {
             "product_id": "SKU / product ID",
             "product_name": "Title / product name",
@@ -62,13 +88,37 @@ def mapping(raw, name, token):
     if len(set(assignments.values())) != len(assignments):
         st.warning("Use each supplier column once. Skip one of the repeated choices.")
         return
+    if saved is None:
+        mode = st.segmented_control(
+            "Validation rules",
+            ["Suggested rules", "Start blank"],
+            default="Suggested rules",
+            required=True,
+            key="initial_" + token,
+        )
+        rules = defaults(assignments) if mode == "Suggested rules" else []
+    else:
+        rules = saved["rules"]
+        st.info(
+            "Using saved rules by supplier header. Remove the JSON to return to suggestions."
+        )
+    if rules:
+        with st.expander(f"Review {len(rules)} rules"):
+            from .builder import rule_table
+
+            rule_table(rules)
+    else:
+        st.caption(
+            "No checks selected. Use Rules after loading to create checks for any column."
+        )
     if "workspace" in st.session_state:
         st.warning(
             "Loading replaces the open catalogue and its history. Export your work first."
         )
     if st.button("Load catalogue", type="primary", icon=":material/check:"):
         with st.spinner("Checking your catalogue…"):
-            replace_workspace(Workspace(raw, name, assignments))
+            config_bytes(raw, assignments, rules)
+            replace_workspace(Workspace(raw, name, assignments, rules=rules))
 
 
 def upload(w=None):

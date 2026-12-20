@@ -1,5 +1,8 @@
 """A single session's catalogue, decisions and reversible edits."""
 
+from copy import deepcopy
+from .configuration import config_bytes
+from .rules import evaluate
 from dataclasses import dataclass
 
 import pandas as pd
@@ -49,7 +52,9 @@ class HistoryFull(ValueError):
 class Workspace:
     """Use one undo snapshot. Preserve earlier changes in the event log."""
 
-    def __init__(self, raw: pd.DataFrame, name: str, assignments=None, demo=False):
+    def __init__(
+        self, raw: pd.DataFrame, name: str, assignments=None, demo=False, *, rules=None
+    ):
         self.name = name
         self.demo = demo
         self.raw = raw.reset_index(drop=True).copy(deep=True)
@@ -63,7 +68,9 @@ class Workspace:
             {"Source": self.raw.columns, "Working": self.original.columns}
         )
         self.current = self.original.copy(deep=True)
-        self.before = self.report = assess_quality(self.original)
+        # The original Python API retains the fixed benchmark for regression tests.
+        self.rules = deepcopy(rules)
+        self.before = self.report = self.assess(self.original)
         self.revision = 0
         self.audit = pd.DataFrame(columns=[*AUDIT_COLUMNS, "action", "revision", "utc"])
         self.decisions: dict[tuple[int, str], str] = {}
@@ -74,6 +81,23 @@ class Workspace:
     def supplier(self, frame):
         """Restore exact supplier headers by position, even for conflicting aliases."""
         return frame.set_axis(self.raw.columns, axis=1)
+
+    def assess(self, frame):
+        if self.rules is None:
+            return assess_quality(frame)
+        return evaluate(self.supplier(frame), self.assignments, self.rules)
+
+    def set_rules(self, rules):
+        config_bytes(self.raw, self.assignments, rules)
+        before = evaluate(self.raw, self.assignments, rules)
+        report = (
+            evaluate(self.supplier(self.current), self.assignments, rules)
+            if self.modified
+            else before
+        )
+        self.before, self.report, self.rules = before, report, deepcopy(rules)
+        self.revision += 1
+        self.preview = None
 
     def propose(self, options: dict) -> Preview:
         frame, log = clean_dataset(self.current, options)
@@ -86,7 +110,7 @@ class Workspace:
                 frame.at[row - 1, column] = self.current.at[row - 1, column]
             log = log[~((log.row == row) & log.column.isin(fields))]
         self.preview = Preview(
-            frame, log, assess_quality(frame), self.revision, options.copy()
+            frame, log, self.assess(frame), self.revision, options.copy()
         )
         return self.preview
 
@@ -101,7 +125,7 @@ class Workspace:
             raise ValueError(
                 "The working copy must preserve all source records and columns."
             )
-        assessed = report if report is not None else assess_quality(data)
+        assessed = report if report is not None else self.assess(data)
         history = log.assign(
             action=action, revision=self.revision + 1, utc=utc_timestamp()
         )

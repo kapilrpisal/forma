@@ -1,7 +1,8 @@
 """Catalogue profiling and record queries."""
 
 import streamlit as st
-from src.values import is_missing, parse_number
+from src.rules import blank
+from src.values import parse_number
 from .common import download, search, table, title
 
 
@@ -48,7 +49,7 @@ def explorer(w):
             desc = b.checkbox("Descending")
             gaps = c.checkbox("Only records with gaps")
             if gaps:
-                filtered = filtered[filtered.map(is_missing).any(axis=1)]
+                filtered = filtered[filtered.map(blank).any(axis=1)]
             if order:
 
                 def sort_values(series):

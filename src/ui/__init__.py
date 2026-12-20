@@ -4,6 +4,7 @@ import streamlit as st
 
 from src.workspace import HistoryFull, Workspace
 
+from .builder import builder
 from .common import ASSETS, go, heading, icon, link
 from .explorer import explorer
 from .importer import upload, replace_workspace
@@ -16,6 +17,7 @@ PAGES = {
     "Upload": ("upload_file", upload),
     "Overview": ("space_dashboard", overview),
     "Data Explorer": ("table_view", explorer),
+    "Rules": ("tune", builder),
     "Quality Report": ("fact_check", quality),
     "Cleaning Studio": ("auto_fix_high", studio),
     "Review Queue": ("inbox", review),
@@ -102,9 +104,11 @@ def render(page):
         with st.container(horizontal=True, vertical_alignment="center", key="heading"):
             with st.container(width="stretch", key="pageTitle"):
                 heading("Quality overview" if page == "Overview" else page, w)
-            if page in ("Overview", "Quality Report"):
+            if page == "Rules":
+                link("Preview cleaning", "Cleaning Studio", "auto_fix_high", True)
+            elif page in ("Overview", "Quality Report"):
                 with st.container(horizontal=True, width="content"):
-                    link("Review queue", "Review Queue", "inbox")
+                    link("Edit rules", "Rules", "tune")
                     link("Clean data", "Cleaning Studio", "auto_fix_high", True)
             elif page == "Data Explorer":
                 link("Import data", "Upload", "upload_file", True)
@@ -114,11 +118,9 @@ def render(page):
                 link("Export results", "Export", "ios_share", True)
         if "notice" in state:
             st.success(state.pop("notice"))
-        if w.report["missing_required"]:
-            st.warning(
-                "Missing required fields · "
-                + ", ".join(w.report["missing_required"])
-                + ". Coverage is incomplete. Check mapping during import."
+        if w.report["overall"] is None:
+            st.info(
+                "Score unavailable. No enabled rules applied to these records. Use Rules to set up checks."
             )
         try:
             PAGES[page][1](w)

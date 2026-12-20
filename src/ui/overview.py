@@ -91,7 +91,7 @@ def ranking(series, rules=False):
         return
     parts = []
     for name, n in counts.items():
-        text = label(name) if rules else name
+        text = name
         bar = (
             f'<div class="track"><div style="width:{n / counts.max() * 100}%"></div></div>'
             if not rules
@@ -106,11 +106,15 @@ def ranking(series, rules=False):
 def overview(w):
     r = w.report
     f = r["findings"]
-    delta = (r["overall"] - w.before["overall"]) if r["overall"] is not None else None
+    delta = (
+        (r["overall"] - w.before["overall"])
+        if r["overall"] is not None and w.before["overall"] is not None
+        else None
+    )
     detail = (
         f"{delta:+.2f} pts from original"
         if w.modified and delta is not None
-        else "No recognized fields"
+        else "No applicable checks"
         if r["overall"] is None
         else "Mean dimension score"
     )
@@ -138,13 +142,16 @@ def overview(w):
                 "orange",
             ),
             (
-                "Needs review",
-                f"{r['review_rows']:,}",
-                f"{r['review_rows'] / r['rows']:.1%} of records",
+                "Affected rows",
+                f"{r['affected_rows']:,}",
+                f"{r['affected_rows'] / r['rows']:.1%} of records",
                 "inbox",
                 "rose",
             ),
         ]
+    )
+    st.caption(
+        f"{sum(r['opportunities'].values()):,} applicable checks. Each dimension scores 100 × passed ÷ applicable checks. The overall score averages dimensions with checks. Skipped rows and disabled rules are excluded. Each affected row counts once, across all severities."
     )
     a, b = st.columns([1, 1.08])
     with a.container(key="panel_dimensions", height="stretch"):
@@ -158,12 +165,12 @@ def overview(w):
     with b.container(key="panel_rules", height="stretch"):
         title("Frequent issues", "Occurrences")
         ranking(f.rule, True)
-    if r["missing_required"]:
-        action = "Map the missing required fields in Data Explorer before interpreting scores."
+    if r["overall"] is None:
+        action = "Open Rules to add a check on any supplier column."
     elif r["review_rows"] and not w.modified:
         action = "Start in Cleaning Studio to preview standardization. Review unresolved records individually."
     elif r["review_rows"]:
-        action = f"Check the {r['review_rows']:,} flagged records in Review Queue before exporting."
+        action = f"Check the {r['affected_rows']:,} flagged records in Review Queue before exporting."
     else:
         action = (
             "Inspect any informational findings, then export your catalogue and report."
@@ -172,6 +179,7 @@ def overview(w):
     with st.container(horizontal=True):
         link("View quality report", "Quality Report", "analytics")
         link("Inspect records", "Data Explorer", "table_view")
+        link("Review findings", "Review Queue", "inbox")
 
 
 def quality(w):
@@ -195,15 +203,21 @@ def quality(w):
             ),
             "Failures and applicable checks for each quality dimension",
         )
+        st.caption(
+            "Each dimension scores 100 × passed ÷ applicable checks. The overall score averages available dimensions equally. N/A means no checks ran. Every enabled failure counts, including Info. A row can fail several rules."
+        )
+        table(
+            r["coverage"],
+            "Applicable checks, failures and skipped records for each rule",
+            460,
+        )
         with st.expander("How Forma calculates the score"):
-            st.markdown("""Each dimension scores **100 × (1 − failures ÷ applicable checks)**. The overall score is the mean of available dimensions. A fully unrecognized schema has no overall score.
-
-- **Completeness** counts every supplied cell and one failure per row for each absent required field.
-- **Validity** checks populated fields against catalogue conventions. Price parsing and non-negativity are separate checks.
-- **Uniqueness** checks every row and each populated ID. All members of duplicate groups fail.
-- **Consistency** checks whitespace on populated cells, standard formats on recognized values and stock against valid quantities.
-
-Informational findings have no score penalty. A record may have several findings. Missing cells skip value checks, so denominators can change. Compare like schemas and inspect the review rate alongside the score.""")
+            st.write(
+                "Required checks run on every row or when the trigger matches exactly. Other checks skip blanks. Disabled rules and skips never enter the denominator. Invalid numbers fail numeric checks. All members of a duplicate key fail. Keys trim outer spaces and preserve case. Rules compare text exactly."
+            )
+            st.caption(
+                "Completeness covers requirements. Uniqueness covers keys. Consistency covers whitespace and comparisons. Other checks count toward validity. Both versions use the current rules."
+            )
             table(
                 create_score_table(w.before, w.report).round(3),
                 "Original and current checks, failures and percentage point changes",
@@ -216,7 +230,7 @@ Informational findings have no score penalty. A record may have several findings
             values = container.multiselect(
                 label(field),
                 sorted(r["findings"][field].unique()),
-                format_func=label if field == "rule" else str,
+                format_func=str,
                 key="quality_" + field,
             )
             if values:
@@ -233,10 +247,6 @@ Informational findings have no score penalty. A record may have several findings
                 )
                 .reset_index()
             )
-            grouped.loc[grouped.rule == "missing_required_column", "Records"] = r[
-                "rows"
-            ]
-            grouped["rule"] = grouped.rule.map(label)
             table(
                 grouped.rename(
                     columns={
@@ -248,7 +258,7 @@ Informational findings have no score penalty. A record may have several findings
                 "Affected records and an example for each triggered rule",
             )
             st.caption(
-                "Absent columns generate one finding per field and affect every row. The detailed view shows up to 1,000 matches."
+                "Rows start at 1 after the header. The first 1,000 matches are shown. Download for all results."
             )
             table(f.head(1000), "Record-level rule messages with source row and column")
             download("Download filtered findings", f, "findings.csv")
