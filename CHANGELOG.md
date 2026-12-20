@@ -1,5 +1,12 @@
 # Changelog
 
+## Supplier workflow
+
+- Replaced automatic demo loading with an empty uploader, downloadable eight-product sample, worksheet preview, explicit mapping confirmation and a separate workspace clear action.
+- Added validation rules for arbitrary supplier columns, including composite keys, conditional requirements and price comparisons. Added version 1 JSON configuration reuse, coverage counts and skip explanations.
+- Preserved supplier headers, padded IDs and unmapped attributes. Added explicit brand and category aliases, conservative comma handling, revision checks, supplier-labelled review and audit, and a rule coverage worksheet.
+- Added 12 automated tests and optional signed-out Chrome verification. Previous fixed checks and the large seeded fixture remain available to the regression suite.
+
 ## Portfolio release
 
 ### Workflow

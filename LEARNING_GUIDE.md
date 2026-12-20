@@ -1,6 +1,6 @@
 # Learning Forma
 
-Start with a question an analyst might ask. A supplier sent a product feed with 2,562 rows. Can we format it consistently without dropping products, guessing prices or hiding problems? The code separates **detecting a problem**, **proposing a change** and **recording a decision**. Follow one record through those steps before reading the whole application.
+A supplier sent a new spreadsheet. Can we format it consistently without dropping products, guessing prices or hiding problems? The code separates **detecting a problem**, **proposing a change** and **recording a decision**. Follow one record through those steps before reading the whole application.
 
 ## 1. Start small
 
@@ -9,6 +9,8 @@ Follow the [installation steps](README.md#run-and-test). Activate your environme
 ```python
 import pandas as pd
 from src.workspace import Workspace
+from src.configuration import defaults
+from src.ingestion import suggested_mapping
 
 raw = pd.DataFrame({
     "SKU": ["001", "002"],
@@ -18,10 +20,11 @@ raw = pd.DataFrame({
     "currency": ["cad", "CAD"],
     "qty": ["5", "-2"],
 })
-w = Workspace(raw, "Study sample")
+mapping = suggested_mapping(raw)
+w = Workspace(raw, "Study sample", mapping, rules=defaults(mapping))
 print(w.mapping)
 print(w.report["findings"][["row", "column", "rule"]])
-rules = {"whitespace": True, "categories": True, "currencies": True,
+rules = {"whitespace": True, "category_alias": ("tech", "Electronics"), "currencies": True,
          "prices": True, "quantities": True}
 preview = w.propose(rules)
 print(preview.audit)
@@ -42,7 +45,7 @@ The first row becomes easier to use. Its identifier still reads `001`. In the se
 - A **class** bundles data with functions called methods. `self` refers to one particular instance. Each `Workspace` stores one catalogue. The `Preview` dataclass groups the proposed frame, changes, assessment, revision and options.
 - `str | None` means text or an absent value. Type hints help readers and static checkers. A runtime check still has to reject an invalid upload.
 - A **context manager** such as `with ZipFile(...)` closes resources even if an exception interrupts the work. `UploadError` gives a user-facing description without copying private input into error messages.
-- A **decorator** modifies how a function is called. `@st.dialog` opens a focused interaction. `@st.cache_data` lets Streamlit reuse the same generated fictional sample.
+- A **decorator** modifies how a function is called. `@st.dialog` opens a focused interaction. The upload page creates the fictional CSV only when a visitor requests it.
 - An **iterator** supplies one item at a time. Iterating spreadsheet rows lets the importer stop at a limit before building a giant DataFrame.
 
 ## 3. Trace the data
@@ -51,19 +54,19 @@ The first row becomes easier to use. Its identifier still reads `001`. In the se
 
 [app.py](app.py) imports the public functions used by the original tests. When Streamlit executes the entry point, the `__main__` guard calls `src.ui.run`. Importing the functions for a test skips the interactive application.
 
-[The shell](src/ui/__init__.py) builds six `st.Page` entries. A selected page runs through `st.navigation`. A sidebar button requests a destination and `st.switch_page` changes routes. Only the current page renders. The workspace lives in `st.session_state`, which persists through widget reruns in one browser session. A second session gets its own workspace. A browser refresh can create a new one.
+[The shell](src/ui/__init__.py) builds eight `st.Page` entries. A selected page runs through `st.navigation`. A sidebar button requests a destination and `st.switch_page` changes routes. Only the current page renders. The workspace lives in `st.session_state`, which persists through widget reruns in one browser session. A second session gets its own workspace. A browser refresh can create a new one.
 
 [Common UI helpers](src/ui/common.py) format headings and metrics, load local icons and convert mixed values for display. Dynamic names in HTML are escaped so characters such as `<` do not become markup. Use a native widget for controls. [Theme settings](.streamlit/config.toml) specify colours, a local font, radii and upload configuration. [Scoped styles](assets/style.css) handle layout and mobile reflow.
 
 ### Build a dataset
 
-[demo.py](src/demo.py) uses `np.random.default_rng(seed)`. Starting with the same seed and pinned libraries repeats the choices. It builds rows, injects different defects into sampled positions, then appends exact copies. The samples can overlap. Adding all defect percentages will not give the number of affected products.
+[demo.py](src/demo.py) provides the eight-record download through `supplier_sample()`. The separate regression fixture uses `np.random.default_rng(seed)`. Starting with the same seed and pinned libraries repeats the choices. It builds rows, injects different defects into sampled positions, then appends exact copies. The samples can overlap. Adding all defect percentages will not give the number of affected products.
 
 [schema.py](src/schema.py) centralizes the expected columns, required subset, aliases, missing tokens, category names, supported currencies, stock labels, mass factors and capacity limits. These are assumptions for this retail example. Read them before applying rules to another industry.
 
 [ingestion.py](src/ingestion.py) reads uploaded bytes with `io.BytesIO` or `io.StringIO`. CSV uses a strict comma parser. XLSX is a ZIP archive of XML parts. The code checks archive size and content, lists visible sheets and opens the requested one read-only. Formulas and Excel error cells require a values-only copy. Every row must fit the header and capacity limits.
 
-`suggested_mapping` recognizes aliases such as SKU and qty. `map_columns` validates one-to-one choices and renames fields without dropping an unassigned column. Conflicting names get suffixes. `w.raw` has the imported names, `w.original` has the mapped names, and `w.current` is the editable version.
+The upload screen uses `mapping_candidates` and asks for confirmation on conflicts. The helper `suggested_mapping` recognizes aliases such as SKU and qty. `map_columns` validates one-to-one choices and renames fields without dropping an unassigned column. Conflicting names get suffixes. `w.raw` has the imported names, `w.original` has the mapped names, and `w.current` is the editable version.
 
 ### Essential Pandas operations
 
@@ -91,7 +94,11 @@ Use `dtype=object` when a price column can legitimately contain both numbers and
 
 `parse_number` accepts ordinary decimal notation and correctly grouped thousands. It rejects booleans, non-finite values, malformed grouping and unsafe precision. `parse_price` separately compares currency codes and symbols with the currency field. A conflict returns a reason for review. A dollar sign alone needs a compatible currency field. The code never looks up an exchange rate.
 
-[validation.py](src/validation.py) creates masks and counters. A check increments the applicable count. A failed check increments the failure count and adds a finding. Some operations, such as counting all missing cells, work on a whole mask. Informational observations can be added without incrementing failures.
+The UI always supplies a rule list. [configuration.py](src/configuration.py) validates the versioned settings and [rules.py](src/rules.py) evaluates them against the original supplier headers. The worksheet and any saved mapping are confirmed before creating a workspace. The `supplier` method restores source names by position. Required checks count blanks. Most other checks skip them. Disabled checks do not affect scores. All enabled violations count, including Info. Supplier mode also holds single-comma numbers without a decimal point for review.
+
+### Legacy benchmark used by regression tests
+
+The following benchmark and outlier checks describe the older fixed checks retained for calls without a rule list. [validation.py](src/validation.py) creates masks and counters. A check increments the applicable count. A failed check increments the failure count and adds a finding. Some operations, such as counting all missing cells, work on a whole mask. Informational observations can be added without incrementing failures.
 
 Exact duplicate rows and duplicate identifiers answer different questions. Two items may share an ID but disagree on price. Comparing the full row misses that risk. Repeated identifiers use trimmed, case-sensitive non-missing text. Both members are flagged because row order gives no evidence of which is authoritative.
 
@@ -101,7 +108,7 @@ For outliers, group valid non-negative prices by standard category and currency.
 
 [scoring.py](src/scoring.py) checks that failures fit between zero and opportunities. For 5 failures among 100 checks, the score is `100 × (1 − 5 / 100) = 95`. A dimension with no opportunities gets `None`. For available scores 95, 90 and 100, the overall result is 95. Giving the unavailable dimension 100 would inflate the result.
 
-On the full demo, uniqueness has 2,562 row checks plus 2,543 populated-ID checks. Its 124 duplicate-row failures and 231 duplicate-ID failures give `100 × (1 − 355 / 5,105) = 93.05` rounded to two decimals. Some rows fail both checks. They contribute once to the distinct record count.
+On the legacy regression fixture, uniqueness has 2,562 row checks plus 2,543 populated-ID checks. Its 124 duplicate-row failures and 231 duplicate-ID failures give `100 × (1 − 355 / 5,105) = 93.05` rounded to two decimals. Some rows fail both checks. They contribute once to the distinct record count.
 
 `compare_assessments` builds sets of `(row, column, rule)`. Old minus new gives resolved findings. New minus old gives new findings. Their intersection gives persistent findings. A changed value can still fail the same rule. Source positions remain stable because cleaning preserves row count and order.
 
@@ -118,7 +125,9 @@ The workspace keeps one previous snapshot and a longer append-only session log. 
 | File | Try this |
 |---|---|
 | [overview.py](src/ui/overview.py) | Compare the dashboard totals with the filtered Quality Report. The same module renders both views. |
-| [explorer.py](src/ui/explorer.py) | Change a worksheet, inspect the preview and map a custom identifier. Search is literal so typing a regular expression cannot execute it. |
+| [importer.py](src/ui/importer.py) | Change a worksheet, inspect the preview and map a custom identifier. |
+| [builder.py](src/ui/builder.py) | Add a composite key, save its JSON and reimport it with the same headers. |
+| [explorer.py](src/ui/explorer.py) | Search is literal so typing a regular expression cannot execute it. |
 | [studio.py](src/ui/studio.py) | Preview, disable a rule and see why the preview must be recalculated. |
 | [review.py](src/ui/review.py) | Select an ID collision, compare the rows and check the history after a decision. A form sends the replacement on submit. |
 | [export.py](src/ui/export.py) | Prepare a workbook, make an edit, then return. The old revision cannot supply a stale workbook. |

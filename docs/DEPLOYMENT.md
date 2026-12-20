@@ -16,10 +16,24 @@ Start from the published `main` history. Run the [tests](../README.md#run-and-te
 
 ## Verify signed-out access
 
-1. Open the public URL in a fresh browser session. Check for 2,562 records and 2,256 findings.
-2. Preview all eight rules in **Cleaning Studio**. Expect 1,588 operations, 1,359 findings resolved and zero new findings. Apply the changes.
-3. In **Export**, prepare and download the workbook. Use **Import catalogue** to load its **Cleaned Data** sheet. Confirm 2,562 records, 897 findings and 650 records needing review.
-4. Open an independent browser session and confirm that the original demo still has 2,256 findings.
+1. Open the public URL signed out. Check for an empty workspace and a visible file uploader. Download the sample CSV and upload it. Confirm the mapping with suggested rules.
+2. Expect eight products, six violations and 55 checks. Preview the initial cleaning selections. Check 15 operations, one resolved finding and five remaining. Apply the proposal.
+3. Prepare the workbook and download it and the current CSV. Reopen both. Check for eight records and nine original headers, ID `00017`, corrected title `Travel mug`, price 18.50 and code CAD. Check that the conflicting euro price was preserved.
+4. Use **Upload** to load **Cleaned Data** and the saved JSON. A separate browser session should open empty.
+
+### Optional Chrome automation
+
+Use a development environment with the pinned requirements, Google Chrome and Playwright for Python (tested with 1.66.1). Playwright is not needed on the hosting service. From the project root, run `python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8783` in one terminal. In another terminal with the same environment, run the desired scenarios.
+
+```bash
+python -m tests.browser_release sample
+python -m tests.browser_release multi
+python -m tests.browser_release editor
+python -m tests.browser_release mobile
+python -m tests.browser_release cloud
+```
+
+The first four target localhost. Only `cloud` targets the public app. It downloads the synthetic sample, uploads it, validates it, previews and applies cleaning and reopens the downloaded outputs. The multi-sheet scenario covers JSON reuse, manual correction, undo, reset, reimport, session isolation and rejected replacements locally. Outputs go to the ignored `.qa` directory.
 
 ## Local fallback
 

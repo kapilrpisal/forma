@@ -2,42 +2,58 @@
 
 **Product catalogue quality and standardization** · Kapil Pisal
 
-**[Open the live demo](https://forma-data.streamlit.app/)** · [Run locally](#run-and-test) · [Verification results](PROJECT_STATUS.md)
+[Open Forma](https://forma-data.streamlit.app/) · [Run locally](#run-and-test) · [Verification record](PROJECT_STATUS.md)
 
-A supplier can list the same product twice, quote a euro price on a Canadian-dollar row, or supply grams in a kilogram field. Forma helps an analyst see which issues can be standardized, which need a supplier check, and what changed before the next import.
+Check a supplier spreadsheet, approve formatting changes and download a catalogue in the supplier’s original layout. Forma opens with an empty workspace. No account, API key or paid service is required.
 
-![Forma overview showing 2,562 synthetic records, quality dimensions and issue counts](docs/screenshots/01-overview.png)
+![Empty workspace with supplier upload and sample CSV download](docs/screenshots/00-upload.png)
 
-## Take a tour
+## Quick start for an analyst
 
-The demo opens with a fictional retail catalogue. No account, upload or API key is required. Try the sample first and keep confidential data off the public server.
+1. **Upload** a CSV or values-only XLSX. To try Forma, select **Download sample CSV** and upload that file. Choose the worksheet, inspect the first five rows and check the record count.
+2. **Match your columns** or open **Reuse mapping and rules** to add a saved JSON. Resolve competing matches and confirm skipped fields. Unmapped attributes remain in the file. Choose **Suggested rules** or **Start blank**, then **Load catalogue**. Loading a replacement starts a new history.
+3. **Rules** lets you set your own checks. For example, choose **Compare numbers**, set Sale Price as the target, choose ≤ and select Regular Price. Name the rule and save it. Select an existing rule to edit, disable or remove it. **Download configuration** to reuse this setup on another delivery.
+4. **Quality Report** shows which checks ran and why others skipped. **Data Explorer** lets you search, filter and compare the source and working copy.
+5. **Cleaning Studio** lets you choose transformations, preview each operation and inspect projected violations. Check any conversions and aliases before **Apply changes**. A change to the rules, file, mapping or working data requires a fresh preview.
+6. **Review Queue** lets you search or filter by severity, rule and column. Inspect the original, compare related records and enter only verified corrections. Changes trigger revalidation. **Undo last action** restores one prior snapshot. **Reset to original** restores source values and retains the audit.
+7. **Export** the current catalogue as CSV or XLSX. **Prepare workbook** includes the cleaned catalogue first, plus originals, findings, rule coverage, scoring, mapping and audit. Unresolved values stay in the catalogue. Resolve business decisions with the supplier before a downstream import.
 
-1. **Overview** shows why a score of 97.1 can coexist with 56.2% of rows needing attention. Hover over the severity chart and compare the most affected fields.
-2. **Data Explorer** lets you search for `mouse`, filter categories, sort, profile columns and compare the source with the working copy. Download a sample or choose **Import catalogue** to map another file.
-3. **Quality Report** shows which checks ran. Filter by severity, dimension or rule. Inspect the failing rows and the missing-value chart.
-4. **Cleaning Studio** lets you preview eight rules, compare proposed values, inspect remaining issues and apply the selected changes. Disable stock standardization if you want to try accepting a proposal by hand.
-5. **Review Queue** lets you select a finding, compare duplicate IDs, accept or reject a correction, or enter a verified value. Revalidation runs on the whole catalogue. Undo reverses the last action. Reset restores the imported values and retains the audit.
-6. **Export** supplies the working catalogue, original values, column mapping, executive summary, scores, quality report, issues and history. Reimport the workbook to start another session from **Cleaned Data**.
+**Clear workspace** releases the session’s working data and history. Refreshing can also discard work. Neither action loads a sample.
 
-![Cleaning Studio showing a preview with stock standardization disabled](docs/screenshots/04-studio.png)
+![Eight sample products with six violations](docs/screenshots/01-overview.png)
 
-[Explorer](docs/screenshots/02-explorer.png) · [Quality report](docs/screenshots/03-report.png) · [Review queue](docs/screenshots/06-review.png) · [Export](docs/screenshots/08-export.png) · [Mobile overview](docs/screenshots/view-390.png)
+[Explore](docs/screenshots/02-explorer.png) · [Rule editor](docs/screenshots/rules.png) · [Quality report](docs/screenshots/03-report.png) · [Preview](docs/screenshots/04-studio.png) · [Review](docs/screenshots/06-review.png) · [Export](docs/screenshots/08-export.png) · [Mobile](docs/screenshots/view-390.png)
 
-## Reproduce the demo
+## What the checks mean
 
-NumPy seed 42 generates 2,500 synthetic products and appends 62 duplicate rows. The generator deliberately injects aliases, placeholders, invalid numbers, incompatible currency labels, repeated IDs and unusually high prices. No private catalogue is shipped.
+The suggestions depend on the mapping. They check for missing SKUs, titles and prices, duplicate SKUs, invalid prices or inconsistent currency indicators, invalid quantities and surrounding title spaces. Add rules to any supplier column, including extra attributes.
 
-| Measured on the synthetic catalogue | At import | All eight rules applied |
-|---|---:|---:|
-| Records | 2,562 | 2,562 |
-| Overall score out of 100 | 97.10 | 97.82 |
-| Total findings | 2,256 | 897 |
-| Errors | 568 | 568 |
-| Warnings | 1,534 | 304 |
-| Informational findings | 154 | 25 |
-| Distinct records with an error or warning | 1,439 | 650 |
+| Check | Behaviour |
+|---|---|
+| Required / required when | Empty or whitespace-only cells fail. A conditional requirement runs only when another column equals the given text exactly. |
+| Unique key | Select one to five columns, such as SKU and Size. All members of repeated complete keys fail. Outer spaces are ignored and case matters. |
+| Allowed values / prefix / length | Match text exactly, check its start or count characters with inclusive bounds. |
+| Number / text / range | Numeric text can pass a number check. Text checks storage type, so CSV values count as text. Numeric bounds are inclusive. |
+| Compare numbers | Compare two populated numeric fields using ≤, <, =, ≥ or >. Incompatible inputs fail with a reason. |
+| Price, quantity and whitespace | Check non-negative prices against currency indicators, require whole non-negative quantities or flag surrounding spaces. |
 
-The all-rules run recorded **1,588 operations on 1,139 records**. It resolved 1,359 findings and introduced zero. The 568 errors remain visible. Product information, currency conversions and duplicate removal require independent evidence. The screenshots use a different rule selection to illustrate manual review.
+Each enabled rule can run once per row. Non-required checks skip blank targets and incomplete keys or comparison pairs. A price with an explicit currency indicator needs a compatible code. Disabled checks, non-matching conditions and skips are excluded. All severities contribute failures. Affected rows count each record once across all severities. Records needing review count rows with errors or warnings.
+
+A dimension scores **100 × passed checks ÷ applicable checks**. Completeness covers requirements, uniqueness covers keys, consistency covers comparisons and whitespace, and validity covers the other checks. The overall score averages dimensions with applicable checks equally. No applicable checks means **N/A**. Both versions use the same current rules. The score measures rule compliance and cannot establish factual accuracy.
+
+### Reuse a supplier configuration
+
+Version 1 JSON contains the ordered headers, one-to-one mapping and validation rules. A rule stores its name, kind, columns, parameters, severity and enabled flag. Only supported conditions and operators are accepted. Reordered columns match by exact name. New columns are reported and retained. Missing or renamed headers block that configuration until you fix the file or remove the JSON and remap. Confirm before loading. The configuration excludes records, cleaning choices, aliases, decisions and history. Protect any sensitive rule parameters.
+
+## File limits and data handling
+
+- **Public site** — Use synthetic, public or non-confidential files. The Streamlit host processes uploads in server memory. Forma keeps working data in session state and does not deliberately write uploaded catalogues to disk, application logs or shared caches. This is a public demonstration with no enterprise access controls, residency commitments, durable storage or guaranteed erasure schedule. Download results before leaving.
+- **Local use** — To keep files on a company machine, install the dependencies there and use the loopback address below. Follow company policy for uploads and downloaded copies.
+- **Input** — Comma-separated UTF-8 CSV with Windows-1252 fallback, or visible values-only XLSX sheets. Use unique headers up to 120 characters. Limit each file to 5 MB, 10,000 rows, 50 columns, 120,000 data cells, 1,024 characters per cell and five million text characters overall. Workbooks are limited to 300 archive parts and 40 MiB expanded. Remove macros, formulas, errors and encryption.
+- **Processing** — Up to 24 rules, 120,000 enabled rule–row pairs and 128 KiB of JSON. History holds up to 360,000 events. Combined reports above 850,000 data cells require separate downloads. Large exports can exceed reimport limits. Split large deliveries before loading.
+- **Identifiers and types** — Store codes as text. Simple Excel integer masks such as `00000` recover displayed leading zeros. Lost digits, complex formats, styling and formula logic cannot be reconstructed. Date-like Excel values can export as text. Text-to-number conversions may look unchanged. Use a decimal point. Single-comma values without a decimal point stay unresolved.
+- **Corrections** — Automatic cleaning only touches mapped fields. Explicit brand and category aliases match exactly after selected trimming. Mass normalization converts supported units to kilograms. No rows are removed, exchange rates applied or missing prices inferred. Row 1 is the first record after the header.
+- **Spreadsheet safety** — XLSX writes strings literally and disables automatic hyperlinks and formulas. CSV quotes fields and prefixes formula-like text or headers with an apostrophe. This can change text and header matching. Spreadsheet programs can reinterpret CSV, including leading zeros. Prefer XLSX for downstream spreadsheets. Reimport starts a new audit.
 
 ## Run and test
 
@@ -61,50 +77,18 @@ python3.12 -m venv .venv
 .venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-Open [the local workspace](http://127.0.0.1:8502). Stop a foreground server with Ctrl+C. Use `python -m unittest tests.test_pipeline.Workflow.test_default_demo_round_trips -v` in the active environment for the catalogue round-trip test.
+Open [the local workspace](http://127.0.0.1:8502). Stop a foreground server with Ctrl+C. Use `python -m unittest tests.test_supplier.SupplierRelease.test_supplier_exports -v` in the active environment for the catalogue round-trip test.
 
-## What the score means
+## Verification and deployment
 
-Each dimension uses **100 × (1 − failed checks / applicable checks)**. The overall score averages available dimensions equally. A dimension with no checks is unavailable. Forma withholds the overall score if no catalogue field is recognized.
+The release passed **56 automated tests**. In Chrome the eight-row synthetic sample produced six violations across six records. The default preview applied 15 operations and resolved the title whitespace issue. The five remaining findings cover a currency conflict, two rows sharing a SKU, a missing price and an ambiguous price. Both exports retained all eight records. See the [verification record](PROJECT_STATUS.md) and [deployment checklist](docs/DEPLOYMENT.md).
 
-| Dimension | What contributes |
-|---|---|
-| Completeness | One check per supplied cell plus a failed check per record for every absent required column. A missing column produces a single schema finding. |
-| Validity | Rules for populated fields, including the identifier convention, taxonomy, numeric formats, supported currencies and mass units. Parsed prices get a separate sign check. |
-| Uniqueness | Each row and populated identifier. All members of duplicate groups fail. ID comparison trims edges and preserves case. |
-| Consistency | Whitespace checks on populated cells, canonical forms where recognized, and stock agreement where quantity is valid. |
+Streamlit Community Cloud runs `app.py` from `kapilrpisal/forma` on `main` using Python 3.12 and no secrets.
 
-A finding identifies a row, field and rule. Several can affect the same row. Only errors and warnings count toward records needing review. Informational signals include textual placeholders, capitalization variants and prices outside the three-IQR fences for a recognized category and currency with at least 20 usable prices and positive IQR. They carry no extra score penalty. The total measures rule compliance. A correct-looking price can still be factually wrong. Compare similar schemas and check denominators after edits.
-
-## Data contract and safeguards
-
-- CSV uses comma delimiters and UTF-8 with a Windows-1252 fallback. XLSX supports visible sheets with values only. Use unique headers and convert formulas to values first. Store codes with leading zeros as text.
-- Required fields are `product_id`, `product_name`, `category`, `price`, `currency` and `quantity`. Optional fields include `brand`, `weight`, `unit`, `supplier` and `stock_status`. Extra columns remain available. Check alias mappings and placeholder conventions before cleaning.
-- Limits are 5 MB per upload, 10,000 rows, 50 columns, 120,000 data cells and 1,024 characters per value. Expanded workbooks, text volume and history have additional bounds. Combined reports over 850,000 data cells require separate exports.
-- Processing runs in memory on the Streamlit server. Only the synthetic sample is shared through Streamlit's data cache. Closing, refreshing or replacing a session can lose changes. Download the audit first. Use non-sensitive files on shared hosting.
-- XLSX writes formula-like values and URLs as literal text. CSV quotes fields and prefixes risky text with an apostrophe. CSV cannot preserve all types or distinguish blanks from empty strings. A spreadsheet editor can reinterpret CSV when reopening or resaving it. Prefer XLSX for identifiers and untrusted text. See [OWASP's CSV injection guidance](https://community.owasp.org/attacks/CSV_Injection).
-- The app preserves imported values separately. It does not reproduce workbook styles, macros, formulas or a byte-for-byte source file. Reimport starts a new history. The in-memory audit is intended for analysis and has no tamper-resistance guarantees.
-
-## Architecture
-
-| Path | Responsibility |
-|---|---|
-| `app.py`, `src/ui/` | Streamlit entry point, routing, dialogs, ECharts charts and session controls |
-| `src/demo.py`, `src/schema.py` | NumPy generator, configurable field conventions, taxonomy and conversion factors |
-| `src/ingestion.py`, `src/values.py` | Bounded CSV and openpyxl reads, column assignments and conservative parsers |
-| `src/validation.py`, `src/scoring.py` | Pandas profiles, findings, applicability counts and before/after comparisons |
-| `src/cleaning.py`, `src/workspace.py` | Proposed changes, approvals, corrections, undo and reset |
-| `src/reporting.py` | CSV, Markdown and XlsxWriter workbooks |
-| `test_app.py`, `tests/` | Original regressions and extended integration tests |
-
-The app uses the bundled Streamlit chart engine, self-hosted [Inter](assets/Inter-LICENSE.txt), [Tabler icons](assets/Tabler-LICENSE.txt) and Streamlit Material symbols. No remote analytics or model API is required by the application.
-
-## Deployment
-
-[Forma on Streamlit Community Cloud](https://forma-data.streamlit.app/) runs `app.py` from the `main` branch of `kapilrpisal/forma` with Python 3.12. No secrets are required. See the [deployment and verification checklist](docs/DEPLOYMENT.md) to reproduce the setup.
-
-[Verification and limitations](PROJECT_STATUS.md) · [Code walkthrough](LEARNING_GUIDE.md) · [Change history](CHANGELOG.md)
+[Code walkthrough](LEARNING_GUIDE.md) · [Change history](CHANGELOG.md)
 
 ## Authorship
 
-Kapil Pisal's educational portfolio project. AI coding tools contributed substantially to the prototype and redesign, including implementation, tests, visual checks and documentation. All reported results come from synthetic records. No commercial outcomes are claimed.
+Forma is an independent project by Kapil Pisal, inspired by product data standardization work encountered during an internship at a recommendation technology company. All examples and measurements use synthetic data. No company data or commercial outcomes are claimed.
+
+AI coding tools contributed substantially to the prototype and redesign, including implementation, tests, visual checks and documentation.
