@@ -4,18 +4,20 @@ import hashlib
 
 import streamlit as st
 
-from src.configuration import defaults, read_config, config_bytes
+from src.configuration import config_bytes, defaults, read_config
 from src.demo import supplier_sample
 from src.ingestion import (
     UploadError,
-    preferred_sheet,
     mapping_candidates,
+    preferred_sheet,
     read_uploaded_dataset,
     worksheets,
 )
+from src.reporting import csv_bytes
 from src.schema import EXPECTED_COLUMNS
 from src.workspace import Workspace
-from .common import download, table, title, link
+
+from .common import download, link, table, title
 
 
 def replace_workspace(workspace=None):
@@ -128,7 +130,7 @@ def upload(w=None):
     )
     with st.container(key="panel_upload"):
         file = st.file_uploader(
-            "Supplier file",
+            "**Drop a supplier file here or choose Upload to browse**",
             type=["csv", "xlsx"],
             key="catalogue_upload",
             help="Start with unique headers on the first row. Paste Excel formulas as values.",
@@ -139,7 +141,11 @@ def upload(w=None):
         if file is None:
             st.divider()
             with st.container(horizontal=True, vertical_alignment="center"):
-                download("Download sample CSV", supplier_sample(), "sample.csv")
+                download(
+                    "Download sample CSV",
+                    lambda: csv_bytes(supplier_sample()),
+                    "sample.csv",
+                )
                 st.caption(
                     "Try eight fictional products. Download the sample, then upload it above."
                 )
@@ -176,4 +182,9 @@ def upload(w=None):
         with st.container(key="panel_mapping"):
             mapping(raw, name, token)
     except UploadError as exc:
-        st.error(str(exc))
+        st.error(
+            "Import paused. Your active catalogue is unchanged."
+            if w
+            else "Import paused"
+        )
+        st.text(str(exc))

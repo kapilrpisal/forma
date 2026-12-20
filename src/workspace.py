@@ -1,14 +1,14 @@
 """A single session's catalogue, decisions and reversible edits."""
 
 from copy import deepcopy
-from .configuration import config_bytes
-from .rules import evaluate
 from dataclasses import dataclass
 
 import pandas as pd
 
 from .cleaning import clean_dataset
+from .configuration import config_bytes
 from .ingestion import check_cell, map_columns, suggested_mapping
+from .rules import evaluate
 from .schema import AUDIT_COLUMNS, CLEANING_OPTIONS, MAX_CELLS
 from .validation import assess_quality
 from .values import display_value, product_identifier, utc_timestamp, values_equal
@@ -99,8 +99,15 @@ class Workspace:
         self.revision += 1
         self.preview = None
 
+    def supplier_log(self, log):
+        return log.assign(
+            column=log.column.map(lambda field: self.headers.get(field, field))
+        )
+
     def propose(self, options: dict) -> Preview:
-        frame, log = clean_dataset(self.current, options)
+        frame, log = clean_dataset(
+            self.current, options, mapped_only=self.rules is not None
+        )
         # Rejecting a proposal protects the cell from future bulk runs.
         for (row, field), status in self.decisions.items():
             if status != "Rejected":
@@ -110,7 +117,7 @@ class Workspace:
                 frame.at[row - 1, column] = self.current.at[row - 1, column]
             log = log[~((log.row == row) & log.column.isin(fields))]
         self.preview = Preview(
-            frame, log, self.assess(frame), self.revision, options.copy()
+            frame, log, self.assess(frame), self.revision, deepcopy(options)
         )
         return self.preview
 
@@ -144,6 +151,7 @@ class Workspace:
             or options != p.options
             or p.audit.empty
         ):
+            self.preview = None
             raise ValueError("Preview the current rules before applying changes.")
         decisions = self.decisions.copy()
         for row, field in zip(p.audit.row, p.audit.column):
@@ -153,7 +161,10 @@ class Workspace:
     def suggestion(self, row: int, column: str) -> dict:
         """Only propose a paired change when converting a measurement."""
         sample = self.current.iloc[[row - 1]]
-        proposed, _ = clean_dataset(sample, dict.fromkeys(CLEANING_OPTIONS, True))
+        options = dict.fromkeys(CLEANING_OPTIONS, True)
+        if self.rules is not None:
+            options.update(categories=False, missing=False, stock=False)
+        proposed, _ = clean_dataset(sample, options, mapped_only=self.rules is not None)
         return {
             field: proposed.at[0, field]
             for field in sample

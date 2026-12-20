@@ -5,14 +5,14 @@ import streamlit as st
 
 from src.values import display_value, product_identifier
 
-from .common import download, label, navigate_after, search, table, title
+from .common import download, navigate_after, search, table, title
 from .studio import controls
 
 
 def queue(w):
     f = w.report["findings"].copy()
     f["status"] = [
-        w.decisions.get((int(r), c), "Open") if pd.notna(r) else "Schema"
+        w.decisions.get((int(r), w.fields[c]), "Open") if pd.notna(r) else "Schema"
         for r, c in zip(f.row, f.column)
     ]
     return f
@@ -20,9 +20,11 @@ def queue(w):
 
 def review(w):
     f = queue(w)
+    controls(w)
     with st.container(key="panel_queue"):
         title(
-            "Findings", f"{w.report['review_rows']:,} records with errors or warnings"
+            "Findings",
+            f"{len(f):,} violations · {w.report['affected_rows']:,} affected rows",
         )
         a, b = st.columns([2, 1])
         query = a.text_input(
@@ -35,13 +37,13 @@ def review(w):
         matches = f if status == "All" else f[f.status == status]
         for col, key, name in [
             (a, "severity", "Severity"),
-            (b, "rule", "Issue type"),
+            (b, "rule", "Rule"),
             (c, "column", "Column"),
         ]:
             selected = col.multiselect(
                 name,
                 sorted(f[key].unique()),
-                format_func=label if key == "rule" else str,
+                format_func=str,
             )
             if selected:
                 matches = matches[matches[key].isin(selected)]
@@ -53,12 +55,20 @@ def review(w):
             return
         shown = (
             matches[
-                ["row", "product_id", "severity", "column", "rule", "value", "status"]
+                [
+                    "row",
+                    "product_id",
+                    "severity",
+                    "column",
+                    "rule",
+                    "value",
+                    "message",
+                    "status",
+                ]
             ]
             .head(500)
             .copy()
         )
-        shown["rule"] = shown.rule.map(label)
         shown.columns = [
             "Row",
             "Product ID",
@@ -66,6 +76,7 @@ def review(w):
             "Column",
             "Issue",
             "Value",
+            "Expected / reason",
             "Status",
         ]
 
@@ -108,21 +119,22 @@ def review(w):
         )
         issues = f[f.row == row]
         preferred = [
-            x for x in matches[matches.row == row].column.unique() if x in w.current
+            x for x in matches[matches.row == row].column.unique() if x in w.fields
         ]
-        choices = list(dict.fromkeys([*preferred, *w.current.columns]))
-        field_key = f"field_{row}_{[w.current.columns.get_loc(x) for x in preferred]}"
+        choices = list(dict.fromkeys([*preferred, *w.raw.columns]))
+        field_key = f"field_{row}_{[w.raw.columns.get_loc(x) for x in preferred]}"
         clicked = st.session_state.pop("inspected_field", None)
         if clicked in choices:
             st.session_state[field_key] = clicked
-        field = b.selectbox(
+        header = b.selectbox(
             "Field to verify",
             choices,
             key=field_key,
         )
-        if "duplicate_product_id" in issues.rule.values:
+        field = w.fields[header]
+        if "product_id" in w.current and "Uniqueness" in issues.dimension.values:
             ids = w.current.product_id.astype(str).str.strip()
-            siblings = w.current.loc[ids == ids.at[row - 1]].copy()
+            siblings = w.supplier(w.current.loc[ids == ids.at[row - 1]]).copy()
             siblings.index = siblings.index + 1
             siblings.index.name = "Source record"
             with st.expander(f"Compare {len(siblings)} records sharing this ID"):
@@ -133,14 +145,14 @@ def review(w):
                     "Products with the same identifier",
                     220,
                 )
-        for message in issues[issues.column.isin([field, "*"])].message.unique():
-            st.caption(message)
+        for message in issues[issues.column.eq(header)].message.unique():
+            st.text(message)
         suggestion = w.suggestion(row, field)
         old = w.original.at[row - 1, field]
         current = w.current.at[row - 1, field]
         comparison = [
             [
-                x,
+                w.headers[x],
                 display_value(w.original.at[row - 1, x]),
                 display_value(w.current.at[row - 1, x]),
                 display_value(suggestion[x]) if x in suggestion else "",
@@ -154,7 +166,8 @@ def review(w):
             st.text(
                 "Suggested  "
                 + "  ·  ".join(
-                    f"{k} → {display_value(v)}" for k, v in suggestion.items()
+                    f"{w.headers[k]} → {display_value(v)}"
+                    for k, v in suggestion.items()
                 )
             )
             with st.container(horizontal=True):
@@ -177,7 +190,10 @@ def review(w):
                     navigate_after(
                         f"Rejected suggestion for record {row}. Value retained."
                     )
-        with st.form(f"manual_{row}_{field}_{w.revision}", border=False):
+        with st.form(
+            f"manual_{row}_{w.current.columns.get_loc(field)}_{w.revision}",
+            border=False,
+        ):
             replacement = st.text_input(
                 "Verified replacement",
                 max_chars=1024,
@@ -198,7 +214,6 @@ def review(w):
             navigate_after(
                 "Field marked reviewed. Flagged values still count in the report."
             )
-        controls(w)
         table(
             pd.DataFrame(
                 comparison, columns=["Field", "Original", "Current", "Suggested"]
@@ -208,7 +223,14 @@ def review(w):
         )
         table(issues, "All unresolved findings for this record", 250)
         title("Record history")
-        table(w.audit[w.audit.row == row], "Recorded actions on this record", 220)
+        table(
+            w.supplier_log(w.audit[w.audit.row == row]),
+            "Recorded actions on this record",
+            220,
+        )
     if not w.audit.empty:
         with st.expander("All review and cleaning events"):
-            table(w.audit.iloc[::-1].head(1000), "Latest 1,000 decisions and changes")
+            table(
+                w.supplier_log(w.audit.iloc[::-1].head(1000)),
+                "Latest 1,000 decisions and changes",
+            )

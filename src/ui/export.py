@@ -11,18 +11,21 @@ from src.reporting import (
 )
 from src.scoring import compare_assessments
 
+from .builder import save_settings
 from .common import download, table, title
 from .review import queue
 
 
 def export(w):
+    current = w.supplier(w.current)
+    audit = w.supplier_log(w.audit)
     comparison = compare_assessments(w.before, w.report)
     summary = create_summary_table(w.before, w.report, comparison, w.modified)
     a, b = st.columns([1, 1])
     with a.container(key="panel_package", height="stretch"):
-        title("Excel workbook", "10 worksheets")
+        title("Excel workbook", "11 worksheets")
         st.caption(
-            "Includes current and original data, quality scores, findings, audit and mapping. Import Cleaned Data to resume from the current values."
+            "The first sheet contains the cleaned supplier catalogue in its original order. Other sheets include findings, rule coverage, audit and source data. Reimport Cleaned Data with your JSON to start a fresh session."
         )
         if st.button("Prepare workbook", type="primary", icon=":material/table_view:"):
             try:
@@ -30,10 +33,10 @@ def export(w):
                     data = create_excel_workbook(
                         w.raw,
                         w.original,
-                        w.current,
+                        current,
                         w.before,
                         w.report,
-                        w.audit,
+                        audit,
                         w.mapping,
                         comparison,
                         w.modified,
@@ -59,8 +62,8 @@ def export(w):
         st.caption(
             f"Records changed since import · {w.modified:,}. Unresolved values stay in the data."
         )
-        download("Current catalogue · CSV", w.current, "cleaned.csv", width="stretch")
-        current = w.current
+        download("Current catalogue · CSV", current, "cleaned.csv", width="stretch")
+        save_settings(w)
         download(
             "Current catalogue · XLSX",
             lambda: workbook_bytes({"Cleaned Data": current}),
@@ -90,9 +93,7 @@ def export(w):
             )
         with b:
             download("Unresolved issues · CSV", queue(w), "issues.csv", width="stretch")
-            download(
-                "Transformation audit · CSV", w.audit, "audit.csv", width="stretch"
-            )
+            download("Transformation audit · CSV", audit, "audit.csv", width="stretch")
             download(
                 "Column health · CSV",
                 w.report["column_stats"],

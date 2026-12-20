@@ -2,13 +2,13 @@
 
 import streamlit as st
 
-from src.workspace import HistoryFull, Workspace
+from src.workspace import HistoryFull
 
 from .builder import builder
 from .common import ASSETS, go, heading, icon, link
 from .explorer import explorer
-from .importer import upload, replace_workspace
 from .export import export
+from .importer import replace_workspace, upload
 from .overview import overview, quality
 from .review import review
 from .studio import studio
@@ -58,7 +58,7 @@ def sidebar(page):
                 clear()
         with st.expander("About Forma", icon=":material/info:"):
             st.caption(
-                "Product data quality and standardization by Kapil Pisal. Synthetic demo data is fictional. This server processes uploads in session memory. Avoid sensitive files. Download results before closing or refreshing."
+                "Independent, AI-assisted project by Kapil Pisal, inspired by product standardization work encountered during an internship at a recommendation technology company. Use public or non-confidential data here. Files are processed on this server. Download results before refreshing."
             )
 
 

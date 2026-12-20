@@ -6,7 +6,7 @@ import json
 import unittest
 
 import pandas as pd
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from src.configuration import config_bytes, defaults, read_config, rule
 from src.demo import supplier_sample
@@ -16,8 +16,9 @@ from src.ingestion import (
     read_uploaded_dataset,
     suggested_mapping,
 )
-from src.reporting import csv_bytes
+from src.reporting import create_excel_workbook, csv_bytes
 from src.rules import evaluate
+from src.scoring import compare_assessments
 from src.workspace import Workspace
 
 
@@ -180,6 +181,7 @@ class SupplierRules(unittest.TestCase):
         w = Workspace(shipment(), "shipment", MAPPING, rules=defaults(MAPPING))
         options = {"whitespace": True}
         w.propose(options)
+        assert w.rules is not None
         updated = copy.deepcopy(w.rules)
         updated.append(rule("Offer", "range", ["Offer"], min=21, max=None))
         w.set_rules(updated)
@@ -187,3 +189,108 @@ class SupplierRules(unittest.TestCase):
         self.assertIsNone(w.preview)
         with self.assertRaises(ValueError):
             w.apply(options)
+
+
+class SupplierRelease(unittest.TestCase):
+    def setUp(self):
+        self.w = Workspace(shipment(), "shipment", MAPPING, rules=defaults(MAPPING))
+        self.options = {
+            "whitespace": True,
+            "prices": True,
+            "currencies": True,
+            "category_alias": ("Electronics", "Electrical"),
+        }
+
+    def test_supplier_values_and_manual_actions(self):
+        w = self.w
+        p = w.propose(self.options)
+        self.assertEqual(p.frame.product_name[0], "Lamp")
+        self.assertEqual(p.frame.category[0], "Electrical")
+        self.assertEqual(p.frame.Finish[1], "  Keep  ")
+        self.assertEqual(p.frame.price[1], "USD 3")
+        self.assertEqual(w.current.product_name[0], "  Lamp  ")
+        w.apply(self.options)
+        self.assertEqual(w.raw.iloc[0, 1], "  Lamp  ")
+        self.assertEqual(w.report["issue_count"], 3)
+        w.review(2, "price", "Manual", "7")
+        self.assertEqual(w.report["issue_count"], 2)
+        self.assertEqual(w.supplier_log(w.audit).iloc[-1].column, "List")
+        w.undo()
+        self.assertEqual(w.current.price[1], "USD 3")
+        w.reset()
+        pd.testing.assert_frame_equal(w.supplier(w.current), w.raw)
+
+    def test_supplier_exports(self):
+        w = self.w
+        w.propose(self.options)
+        w.apply(self.options)
+        frame = w.supplier(w.current)
+        package = create_excel_workbook(
+            w.raw,
+            w.original,
+            frame,
+            w.before,
+            w.report,
+            w.supplier_log(w.audit),
+            w.mapping,
+            compare_assessments(w.before, w.report),
+            w.modified,
+        )
+        excel = load_workbook(io.BytesIO(package))
+        self.assertEqual(excel.sheetnames[0], "Cleaned Data")
+        self.assertEqual(excel.active["J2"].data_type, "s")
+        self.assertEqual(excel["Original Uploaded"]["B2"].value, "  Lamp  ")
+        self.assertEqual(excel["Unresolved Findings"].max_row, 4)
+        for data, filename in [(package, "all.xlsx"), (csv_bytes(frame), "clean.csv")]:
+            result = read_uploaded_dataset(data, filename)
+            self.assertEqual(result.shape, w.raw.shape)
+            self.assertEqual(list(result), list(w.raw))
+            self.assertEqual(result.iloc[0, 0], "00017")
+            self.assertEqual(result.iloc[0, 1], "Lamp")
+            self.assertEqual(result.iloc[1, 5], "  Keep  ")
+            self.assertEqual(
+                result.iloc[0, -1],
+                ("'" if filename.endswith("csv") else "") + "=literal",
+            )
+            restored = read_config(
+                config_bytes(w.raw, w.assignments, w.rules), result, len(result)
+            )
+            self.assertEqual(
+                evaluate(result, restored["mapping"], restored["rules"])["issue_count"],
+                3,
+            )
+
+    def test_stale_options(self):
+        self.w.propose(self.options)
+        with self.assertRaises(ValueError):
+            self.w.apply({"prices": True})
+        with self.assertRaises(ValueError):
+            self.w.apply(self.options)
+
+    def test_single_comma_numeric_ambiguity(self):
+        raw = pd.DataFrame(
+            {
+                "SKU": ["00017"],
+                "Price": ["1,234"],
+                "Qty": ["2,000"],
+                "weight": ["0,123"],
+                "unit": ["g"],
+            }
+        )
+        w = Workspace(raw, "mixed", rules=defaults(suggested_mapping(raw)))
+        self.assertEqual(w.report["issue_count"], 2)
+        self.assertTrue(
+            w.propose({"prices": True, "quantities": True, "units": True}).audit.empty
+        )
+
+    def test_rule_work_bound_and_info_denominator(self):
+        from src.configuration import validate_rules
+
+        rules = [
+            rule("Check " + str(i), "required", ["Model"], "Info") for i in range(13)
+        ]
+        with self.assertRaisesRegex(UploadError, "120,000"):
+            validate_rules(rules, ["Model"], 10000)
+        report = evaluate(shipment(), MAPPING, rules[:1])
+        self.assertEqual((report["review_rows"], report["affected_rows"]), (0, 1))
+        self.assertAlmostEqual(report["overall"], 200 / 3)

@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from src.ingestion import UploadError, check_cell
 from src.reporting import create_score_table
 from src.schema import CLEANING_OPTIONS
 from src.scoring import compare_assessments
@@ -32,10 +33,62 @@ def studio(w):
         st.caption(
             "Preview changes before applying. Rejected suggestions stay protected. No rows are deleted or currencies exchanged."
         )
+        st.caption(
+            "Only mapped columns are cleaned. Custom attributes stay unchanged. Use decimal points. A single comma without a decimal point stays for review. Check these conventions before approval."
+        )
+        required = {
+            "currencies": {"currency"},
+            "prices": {"price"},
+            "quantities": {"quantity"},
+            "units": {"unit", "weight"},
+            "stock": {"stock_status"},
+        }
         cols = st.columns(2)
         options = {}
-        for i, (key, text) in enumerate(CLEANING_OPTIONS.items()):
-            options[key] = cols[i % 2].checkbox(text, value=True, key="rule_" + key)
+        choices = [
+            (key, text)
+            for key, text in CLEANING_OPTIONS.items()
+            if key not in ("categories", "missing")
+        ]
+        for i, (key, text) in enumerate(choices):
+            available = bool(w.assignments) and required.get(key, set()).issubset(
+                w.assignments
+            )
+            options[key] = cols[i % 2].checkbox(
+                text,
+                value=available and key not in ("stock", "units"),
+                disabled=not available,
+                key="rule_" + key,
+            )
+        for field in ("brand", "category"):
+            if field in w.assignments:
+                with st.expander("Set a " + field + " alias"):
+                    st.caption(
+                        "Exact match after any selected trimming. Leave both blank to skip."
+                    )
+                    a, b = st.columns(2)
+                    src = a.text_input("Existing " + field, max_chars=160)
+                    dst = b.text_input("Approved " + field, max_chars=160)
+                    if src or dst:
+                        if not src.strip() or not dst.strip() or src == dst:
+                            w.preview = None
+                            st.warning(
+                                "Enter two different non-blank values or clear the alias."
+                            )
+                            return
+                        try:
+                            options[field + "_alias"] = (
+                                check_cell(src),
+                                check_cell(dst),
+                            )
+                        except UploadError as exc:
+                            w.preview = None
+                            st.error(str(exc))
+                            return
+        if not w.assignments:
+            st.info(
+                "No fields mapped. Load the file with a mapping to use automated changes, or review rule violations directly."
+            )
         with st.container(horizontal=True):
             if st.button(
                 "Preview changes",
@@ -48,6 +101,7 @@ def studio(w):
             controls(w)
     p = w.preview
     if p and p.options != options:
+        w.preview = None
         st.info("Rules changed. Preview again to see the new proposal.")
     elif p and p.audit.empty:
         st.success("No further changes under the selected rules.")
@@ -67,9 +121,13 @@ def studio(w):
                 .reset_index()
             )
             table(summary, "Changes and affected records by transformation", 390)
+            st.caption(
+                "Record numbers start at 1 after the header. A number may look unchanged when converted from text. Original and corrected values below show each operation in order."
+            )
             ops = st.multiselect("Inspect operations", summary.operation)
+            log = w.supplier_log(p.audit)
             table(
-                p.audit[p.audit.operation.isin(ops)] if ops else p.audit,
+                log[log.operation.isin(ops)] if ops else log,
                 "Proposed cell changes with original and corrected values",
             )
             with st.expander("Projected scores and unresolved issues"):
@@ -83,14 +141,14 @@ def studio(w):
                 navigate_after(
                     f"Applied {len(p.audit):,} operations. All {len(w.current):,} records retained."
                 )
-    if w.revision:
+    if not w.audit.empty:
         delta = compare_assessments(w.before, w.report)
         metrics(
             [
                 (
                     "Original score",
                     format_score(w.before["overall"]),
-                    "At import",
+                    "Original under current rules",
                     "database",
                     "blue",
                 ),

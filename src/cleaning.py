@@ -4,8 +4,9 @@ import math
 
 import pandas as pd
 
-from .schema import AUDIT_COLUMNS, SUPPORTED_CURRENCIES, UNIT_MAP
+from .schema import AUDIT_COLUMNS, EXPECTED_COLUMNS, SUPPORTED_CURRENCIES, UNIT_MAP
 from .values import (
+    ambiguous_comma,
     canonical_category,
     canonical_stock,
     display_value,
@@ -20,6 +21,8 @@ from .values import (
 def clean_dataset(
     original: pd.DataFrame,
     options: dict,
+    *,
+    mapped_only=False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Apply deterministic corrections to a copy.
@@ -34,6 +37,8 @@ def clean_dataset(
     audit = []
 
     def change(row, column, new_value, operation):
+        if mapped_only and column not in EXPECTED_COLUMNS:
+            return
         old_value = result.at[row, column]
 
         if values_equal(old_value, new_value):
@@ -79,6 +84,16 @@ def clean_dataset(
                         "Trim surrounding whitespace",
                     )
 
+    for field in ("brand", "category"):
+        pair = options.get(field + "_alias")
+        if pair and field in result:
+            source, replacement = pair
+            for row, value in result[field].items():
+                if isinstance(value, str) and value == source:
+                    change(
+                        row, field, replacement, "Apply confirmed " + field + " alias"
+                    )
+
     if options.get("categories") and "category" in result.columns:
         for row, value in result["category"].items():
             canonical = canonical_category(value)
@@ -110,6 +125,8 @@ def clean_dataset(
                 result.at[row, "currency"] if "currency" in result.columns else None
             )
 
+            if mapped_only and ambiguous_comma(value):
+                continue
             parsed, _error = parse_price(value, currency)
 
             if parsed is not None and parsed >= 0:
@@ -122,6 +139,8 @@ def clean_dataset(
 
     if options.get("quantities") and "quantity" in result.columns:
         for row, value in result["quantity"].items():
+            if mapped_only and ambiguous_comma(value):
+                continue
             number = parse_number(value)
 
             if number is not None and number >= 0 and number.is_integer():
@@ -140,6 +159,8 @@ def clean_dataset(
             if is_missing(weight) or is_missing(unit):
                 continue
 
+            if mapped_only and ambiguous_comma(weight):
+                continue
             parsed_weight = parse_number(weight)
             unit_key = str(unit).strip().casefold()
 

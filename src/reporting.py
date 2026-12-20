@@ -225,16 +225,12 @@ def create_text_report(
             ),
             "",
             (
-                "Missing required columns contribute failed completeness "
-                "checks for every record. Missing cells are not subjected "
-                "to value-specific validation."
+                "Each enabled rule contributes at most one check per applicable row. "
+                "Blank inputs skip ordinary checks. Required checks include blanks. "
+                "Disabled rules and non-matching triggers are excluded. All severities count."
+                if "coverage" in after
+                else "Missing required columns count for every row. Statistical outliers do not affect scores."
             ),
-            "",
-            (
-                "Duplicate groups flag all participating records. "
-                "Informational statistical outliers do not affect scores."
-            ),
-            "",
             (
                 "The score measures compliance with configured rules, "
                 "not independently verified real-world correctness."
@@ -256,7 +252,8 @@ def create_text_report(
         )
 
         for (severity, rule), count in counts.items():
-            lines.append(f"- {severity}: {rule.replace('_', ' ')} — {count:,}")
+            safe_name = re.sub(r"[^\w .-]", "_", rule)
+            lines.append(f"- {severity}: {safe_name} — {count:,}")
 
     lines.extend(
         [
@@ -298,6 +295,8 @@ def create_excel_workbook(
         "Column Quality": after["column_stats"],
         "Header Mapping": header_mapping,
     }
+    if "coverage" in after:
+        sheets["Rule Coverage"] = after["coverage"]
     return workbook_bytes(sheets)
 
 
@@ -341,6 +340,8 @@ def workbook_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
                         sheet.write_blank(idx, col, None, blank)
                     elif isinstance(x, str):
                         sheet.write_string(idx, col, x)
+                    elif isinstance(x, int) and abs(x) > 999_999_999_999_999:
+                        sheet.write_string(idx, col, str(x))
                     elif isinstance(x, (float, int, bool)):
                         sheet.write(idx, col, x)
                     else:

@@ -28,14 +28,14 @@ MAX_CONFIG = 128 * 1024
 
 
 def rule(name, kind, columns, severity="Error", enabled=True, **params):
-    return dict(
-        name=name,
-        kind=kind,
-        columns=columns,
-        severity=severity,
-        enabled=enabled,
-        params=params,
-    )
+    return {
+        "name": name,
+        "kind": kind,
+        "columns": columns,
+        "severity": severity,
+        "enabled": enabled,
+        "params": params,
+    }
 
 
 def defaults(mapping):
@@ -234,7 +234,7 @@ def read_config(data, headers, rows):
 
 
 def config_bytes(raw, mapping, rules):
-    config = dict(version=1, columns=list(raw), mapping=mapping, rules=rules)
+    config = {"version": 1, "columns": list(raw), "mapping": mapping, "rules": rules}
     validate(config, list(raw), len(raw))
     data = json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False).encode(
         "utf8"

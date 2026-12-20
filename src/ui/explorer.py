@@ -1,8 +1,10 @@
 """Catalogue profiling and record queries."""
 
 import streamlit as st
+
 from src.rules import blank
 from src.values import parse_number
+
 from .common import download, search, table, title
 
 

@@ -129,9 +129,10 @@ def history(w):
         st.caption("Your decisions and applied changes will appear here.")
         return
     a, b = st.columns(2)
-    operations = a.multiselect("Operation", sorted(w.audit.operation.unique()))
-    fields = b.multiselect("Modified field", sorted(w.audit.column.unique()))
-    log = w.audit
+    audit = w.supplier_log(w.audit)
+    operations = a.multiselect("Operation", sorted(audit.operation.unique()))
+    fields = b.multiselect("Modified field", sorted(audit.column.unique()))
+    log = audit
     if operations:
         log = log[log.operation.isin(operations)]
     if fields:

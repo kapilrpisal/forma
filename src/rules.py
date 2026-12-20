@@ -1,14 +1,21 @@
 """Validated checks over supplier headers. Each rule gets at most one check per record."""
 
-from collections import Counter
 import operator
+from collections import Counter
+
 import pandas as pd
 
 from .configuration import KINDS, validate_rules
 from .schema import DIMENSIONS, FINDING_COLUMNS
 from .scoring import calculate_scores
 from .validation import profile
-from .values import display_value, is_actual_null, parse_number, parse_price
+from .values import (
+    ambiguous_comma,
+    display_value,
+    is_actual_null,
+    parse_number,
+    parse_price,
+)
 
 OPS = {
     "≤": operator.le,
@@ -69,6 +76,8 @@ def failure(k, p, values, counts):
         if counts[tuple(str(v).strip() for v in values)] > 1:
             return "Repeated key"
     elif k == "price":
+        if ambiguous_comma(x):
+            return "Ambiguous comma in price"
         number, reason = parse_price(*values)
         if reason:
             return reason
@@ -87,6 +96,8 @@ def failure(k, p, values, counts):
         if not isinstance(x, str):
             return "Not stored as text"
     else:
+        if k != "length" and any(map(ambiguous_comma, values)):
+            return "Ambiguous comma in number"
         n = len(str(x)) if k == "length" else parse_number(x)
         if n is None:
             return "Expected an unambiguous number"
@@ -124,6 +135,7 @@ def evaluate(df, mapping, rules):
         kind, cols, p = item["kind"], item["columns"], item["params"]
         dim = DIMENSION.get(kind, "Validity")
         expected = expectation(item)
+        messages = {}
         ran = bad = 0
         if item["enabled"]:
             rows = list(df[cols].itertuples(index=False, name=None))
@@ -148,6 +160,8 @@ def evaluate(df, mapping, rules):
                 reason = failure(kind, p, row, counts)
                 if reason:
                     bad += 1
+                    if reason not in messages:
+                        messages[reason] = reason + " · " + expected
                     findings.append(
                         (
                             i + 1,
@@ -157,7 +171,7 @@ def evaluate(df, mapping, rules):
                             item["severity"],
                             item["name"],
                             " | ".join(map(display_value, row)),
-                            reason + " · " + expected,
+                            messages[reason],
                         )
                     )
         checks[dim] += ran
@@ -199,13 +213,13 @@ def evaluate(df, mapping, rules):
     if "product_id" in mapping:
         keys = pd.Series([str(x).strip() for x in ids if not blank(x)])
         num_duplicates = int(keys.duplicated(keep=False).sum())
-    return dict(
-        scores=scores,
-        overall=overall,
-        opportunities=checks,
-        failures=failed,
-        findings=issues,
-        coverage=pd.DataFrame(
+    return {
+        "scores": scores,
+        "overall": overall,
+        "opportunities": checks,
+        "failures": failed,
+        "findings": issues,
+        "coverage": pd.DataFrame(
             summary,
             columns=[
                 "Rule",
@@ -218,18 +232,18 @@ def evaluate(df, mapping, rules):
                 "Skip reason",
             ],
         ),
-        rows=len(df),
-        columns=len(df.columns),
-        column_stats=pd.DataFrame(profile(df, gaps, issues)),
-        missing_values=sum(int(mask.sum()) for mask in gaps.values()),
-        missing_required=[],
-        duplicate_rows=int(df.duplicated(keep=False).sum()),
-        duplicate_ids=num_duplicates,
-        issue_count=len(issues),
-        actionable_count=len(actionable),
-        error_count=int(counts.get("Error", 0)),
-        warning_count=int(counts.get("Warning", 0)),
-        info_count=int(counts.get("Info", 0)),
-        review_rows=int(actionable.row.nunique()),
-        affected_rows=int(issues.row.nunique()),
-    )
+        "rows": len(df),
+        "columns": len(df.columns),
+        "column_stats": pd.DataFrame(profile(df, gaps, issues)),
+        "missing_values": sum(int(mask.sum()) for mask in gaps.values()),
+        "missing_required": [],
+        "duplicate_rows": int(df.duplicated(keep=False).sum()),
+        "duplicate_ids": num_duplicates,
+        "issue_count": len(issues),
+        "actionable_count": len(actionable),
+        "error_count": int(counts.get("Error", 0)),
+        "warning_count": int(counts.get("Warning", 0)),
+        "info_count": int(counts.get("Info", 0)),
+        "review_rows": int(actionable.row.nunique()),
+        "affected_rows": int(issues.row.nunique()),
+    }

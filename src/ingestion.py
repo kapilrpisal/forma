@@ -4,6 +4,7 @@ import csv
 import io
 import math
 import re
+import warnings
 from zipfile import ZipFile
 
 import pandas as pd
@@ -17,7 +18,7 @@ from .schema import (
     MAX_ROWS,
     MAX_UPLOAD_MB,
 )
-from .values import normalize_headers, normalize_column_name
+from .values import normalize_column_name, normalize_headers
 
 
 class UploadError(ValueError):
@@ -56,9 +57,16 @@ def _workbook(data: bytes):
             )
         ):
             raise UploadError("Use a smaller workbook without encryption or macros.")
-    return load_workbook(
-        io.BytesIO(data), read_only=True, data_only=False, keep_links=False
-    )
+    # Third-party parser warnings can quote file contents. Report a generic
+    # import issue rather than echoing an invalid cell into application logs.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", category=UserWarning, module=r"openpyxl\..*")
+        warnings.filterwarnings(
+            "ignore", message="Workbook contains no default style.*"
+        )
+        return load_workbook(
+            io.BytesIO(data), read_only=True, data_only=False, keep_links=False
+        )
 
 
 def worksheets(data: bytes) -> list[str]:
@@ -172,7 +180,11 @@ def read_uploaded_dataset(
                 selected = sheet if sheet is not None else preferred_sheet(names)
                 if selected not in names:
                     raise UploadError("Choose a visible worksheet.")
-                return _frame(_excel_rows(book[selected]), excel=True)
+                with warnings.catch_warnings():
+                    warnings.filterwarnings(
+                        "error", category=UserWarning, module=r"openpyxl\..*"
+                    )
+                    return _frame(_excel_rows(book[selected]), excel=True)
             finally:
                 book.close()
         raise UploadError("Select a CSV or XLSX file.")

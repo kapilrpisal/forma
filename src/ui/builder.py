@@ -6,7 +6,8 @@ import streamlit as st
 from src.configuration import KINDS, OPERATORS, SEVERITIES, config_bytes, rule
 from src.ingestion import UploadError
 from src.rules import expectation
-from .common import download, table, title, navigate_after, link
+
+from .common import download, link, navigate_after, table, title
 
 
 def rule_table(rules):
@@ -51,7 +52,7 @@ def edit_rule(w):
         "Condition",
         kinds,
         index=kinds.index(initial["kind"]),
-        format_func=KINDS.get,
+        format_func=lambda k: KINDS[k],
         key=key + "_kind",
     )
     p = initial["params"] if kind == initial["kind"] else {}
@@ -116,7 +117,9 @@ def edit_rule(w):
             ):
                 params[k] = col.number_input(
                     label,
-                    value=p.get(k),
+                    value=float(p[k])
+                    if kind == "range" and p.get(k) is not None
+                    else p.get(k),
                     step=1 if kind == "length" else 0.01,
                     placeholder="No bound",
                     key=f"{key}_{kind}_{k}",

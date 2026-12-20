@@ -117,6 +117,11 @@ def normalize_headers(df: pd.DataFrame):
     return result, pd.DataFrame(mappings), collisions
 
 
+def ambiguous_comma(value):
+    """A single comma can be a decimal point or a thousands separator."""
+    return isinstance(value, str) and value.count(",") == 1 and "." not in value
+
+
 def parse_number(value):
     """
     Parse an unambiguous finite numeric value.
